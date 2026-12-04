@@ -149,6 +149,17 @@
   .is-reference-home .training-card{margin-inline:12px}
 }
 
+/* The glass tint and edge provide the effect over the static pearl artwork. */
+.app :is(.day-note-card,.calendar-card,.journal-day,.month-picker,.metric-mini,
+  .routine-list,.list-card,.profile-banner,.backup-card,.auto-backup-card,
+  .training-card,.today-notes-link),
+.app .stats-grid .stat-card{
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+.sheet{overscroll-behavior:contain}
+body:has(.sheet-backdrop.open){overflow:hidden}
+
 </style>
 </head>
 <body>
@@ -901,9 +912,7 @@ function deepMerge(base, saved){
 async function loadData(){
   try{
     if(window.Telegram?.WebApp){ Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
-    const response = await fetch('data.json?v=' + Date.now(), {cache:'no-store'});
-    if(!response.ok) throw new Error('bad fetch');
-    data = await response.json();
+    data = deepClone(fallbackData);
   } catch(err){
     data = deepClone(fallbackData);
   }
@@ -1480,6 +1489,75 @@ bindMainEvents=function(){
     else button.removeAttribute('aria-current');
   });
 };
+
+// Reuse formatters on the calendar's hot render path.
+const museLongDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'long'});
+const museShortDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'short'});
+formatLongDate = iso => museLongDate.format(safeDate(iso));
+formatShortDate = iso => iso ? museShortDate.format(safeDate(iso)) : '—';
+
+shiftMonth = function(delta){
+  const {year, month} = displayMonthParts();
+  const next = new Date(year, month - 1 + delta, 1);
+  data.displayMonth = next.getFullYear()+'-'+String(next.getMonth()+1).padStart(2,'0');
+  selectedDate = data.displayMonth === data.today.slice(0,7) ? data.today : data.displayMonth+'-01';
+  // The viewed month is reset on launch. Browsing it never needs a disk write.
+  render();
+};
+
+// Reuse the same civil-date calculation as the Notes tab, including across clock changes.
+recalcCycleFromPeriods = function(){
+  const starts = recordedCycleStarts((data.cycle.periodDays || []).filter(date => date <= data.today));
+  const start = starts[starts.length-1];
+  data.cycle.currentDay = start ? 1+(Date.parse(data.today)-Date.parse(start))/86400000 : '—';
+  const days = Number(cycleAvg()) || 28;
+  data.cycle.nextPeriodEstimate = start ? new Date(Date.parse(start)+days*86400000).toISOString().slice(0,10) : null;
+};
+
+let pendingJournalDate = null;
+function refreshJournalDate(today = localTodayISO()){
+  if(!data || data.today === today){pendingJournalDate = null;return;}
+  if(document.getElementById('sheetBackdrop').classList.contains('open')){
+    pendingJournalDate = today;
+    return;
+  }
+  pendingJournalDate = null;
+  const oldToday = data.today;
+  const oldMonth = oldToday.slice(0,7);
+  data.today = today;
+  if(!batchMode && selectedDate === oldToday){
+    selectedDate = today;
+    if(data.displayMonth === oldMonth)data.displayMonth = today.slice(0,7);
+  }
+  updateDerived();
+  if(lastCommitted)lastCommitted.cycle = deepClone(data.cycle);
+  render();
+}
+const closeBeforeDateRefresh = closeSheet;
+closeSheet = function(){
+  closeBeforeDateRefresh();
+  if(pendingJournalDate)refreshJournalDate(pendingJournalDate);
+};
+document.getElementById('sheetClose').onclick = () => closeSheet();
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState === 'visible')refreshJournalDate();
+});
+window.addEventListener('focus',()=>refreshJournalDate());
+setInterval(()=>{
+  if(document.visibilityState === 'visible')refreshJournalDate();
+},60000);
+
+// The open training history lives outside app.innerHTML and needs its own refresh after undo.
+const undoBeforeTrainingRefresh = undoLastChange;
+undoLastChange = function(){
+  const ledger = document.getElementById('sheetPanel');
+  const open = document.getElementById('sheetBackdrop').classList.contains('open');
+  const selectedTab = open && ledger.querySelector('.training-ledger-tabs [aria-selected="true"]');
+  const section = selectedTab?.id === 'trainingSessionsTab' ? 'sessions' : 'payments';
+  undoBeforeTrainingRefresh();
+  if(selectedTab)openTrainingManager(section);
+};
+document.getElementById('saveToast').querySelector('.toast-undo').onclick = undoLastChange;
 
 loadData();
 </script>
