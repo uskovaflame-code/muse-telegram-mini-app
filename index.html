@@ -160,6 +160,32 @@
 .sheet{overscroll-behavior:contain}
 body:has(.sheet-backdrop.open){overflow:hidden}
 
+
+/* Keep the gel mark visible on both light and selected calendar days. */
+.calendar-card .day .mark.estro,
+.calendar-card .legend .legend-estro i{
+  width:8px;
+  height:8px;
+  flex:0 0 8px;
+  border-radius:50%;
+}
+.calendar-card .day .mark.estro{background:#234f38}
+.calendar-card .day.selected:not(.period-day) .mark.estro{background:#fff}
+.calendar-card .legend .legend-estro i{background:#234f38!important}
+@media(max-width:379px){
+  .calendar-card .day .marks:has(.mark.estro):has(> :nth-child(3)){gap:1px}
+  .calendar-card .day .marks:has(.mark.estro):has(> :nth-child(3)) .calendar-massage,
+  .calendar-card .day .marks:has(.mark.estro):has(> :nth-child(3)) .calendar-massage svg{
+    width:8px;
+    height:8px;
+  }
+  .calendar-card .day .marks:has(.mark.estro):has(> :nth-child(4)) .calendar-training,
+  .calendar-card .day .marks:has(.mark.estro):has(> :nth-child(4)) .calendar-training svg{
+    width:9px;
+    height:9px;
+  }
+}
+
 </style>
 </head>
 <body>
